@@ -1,0 +1,11 @@
+{
+  "appId": "com.wps.learnassistant",
+  "appName": "WPS学习助手",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

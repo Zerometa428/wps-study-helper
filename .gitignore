@@ -1,0 +1,19 @@
+# APK安装包
+*.apk
+
+# 安卓本地JDK、Gradle工具包，禁止提交
+android/jdk17/
+android/jdk21/
+android/gradle-8.14.3/
+android/gradle/
+android/.gradle/
+android/build/
+android/app/build/
+
+# IDE缓存
+.vscode/
+.idea/
+
+#临时文件
+*.log
+tmp/

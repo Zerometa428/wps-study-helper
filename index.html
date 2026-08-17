@@ -1,0 +1,64 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#4A7CF7">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="WPS学习">
+  <title>WPS 学习助手</title>
+  <link rel="manifest" href="manifest.json?v=6">
+  <link rel="stylesheet" href="css/style.css?v=6">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <script>
+    /* ===== 强制更新机制:检测到旧版本时,清理 Service Worker 与缓存并重载 ===== */
+    (function () {
+      var V = 6;
+      try {
+        var old = localStorage.getItem('wps_app_ver');
+        if (old && String(old) !== String(V)) {
+          // 清理所有 Service Worker
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              regs.forEach(function (r) { r.unregister(); });
+            });
+          }
+          // 清理所有缓存
+          if (window.caches) {
+            caches.keys().then(function (keys) {
+              keys.forEach(function (k) { caches.delete(k); });
+            });
+          }
+          localStorage.setItem('wps_app_ver', V);
+          location.reload(true);
+          return;
+        }
+        localStorage.setItem('wps_app_ver', V);
+      } catch (e) { /* localStorage 不可用时忽略 */ }
+    })();
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+  <nav id="tabbar" class="tabbar"></nav>
+  <script src="js/data.js?v=6"></script>
+  <script src="js/kb.js?v=6"></script>
+  <script src="js/functions.js?v=6"></script>
+  <script src="js/quiz-bank.js?v=6"></script>
+  <script src="js/exam-points.js?v=6"></script>
+  <script src="js/exam-past.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
+  <script>
+    // 注册 Service Worker(PWA 离线支持;仅 https/localhost 生效)
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function (e) {
+          console.warn('SW 注册失败(非 https 环境属正常):', e);
+        });
+      });
+    }
+  </script>
+</body>
+</html>
