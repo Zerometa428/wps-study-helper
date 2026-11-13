@@ -39,9 +39,9 @@
 ## 📁 目录结构
 
 ```
-├── index.html              # 入口页(移动端 PWA,内置版本强制更新 v6)
+├── index.html              # 入口页(移动端 PWA,内置缓存版本强制更新 v9)
 ├── manifest.json           # PWA 清单
-├── sw.js                   # Service Worker(网络优先,缓存名 wps-learn-v6)
+├── sw.js                   # Service Worker(网络优先,缓存名 wps-learn-v9)
 ├── css/
 │   └── style.css           # 移动端样式(942 行,含深色变量体系)
 ├── js/
@@ -94,10 +94,32 @@ npx cap open android     # 用 Android Studio 打开并构建
 
 ## 🔄 版本更新机制
 
-`index.html` 与 `sw.js` 中带有版本号(当前 `v6`):
+### 1. 应用版本号
 
-- 页面加载时读取 `localStorage['wps_app_ver']`,发现版本变化会**注销所有 Service Worker、清空缓存并强制刷新**;
-- 发版流程:修改资源后同步更新 `index.html` 中的 `V`、各资源的 `?v=` 参数、`sw.js` 中的 `CACHE_NAME` 与 `CORE_ASSETS`。
+- `js/app.js` 顶部常量 `APP_VERSION`(当前 `1.9.0`)是展示给用户、并与 GitHub Release 比较的唯一版本号;
+- 打包前必须同步 `android/app/android/app/build.gradle` 的 `versionName` 并递增 `versionCode`;
+- `index.html` 中的 `V`、各资源 `?v=` 参数、`sw.js` 的 `CACHE_NAME` 是**缓存版本**(当前 `v9`),与 APP_VERSION 无关,但每次发版都要一起 +1,否则 WebView 仍会读到旧缓存。
+
+发版时改动文件:修改资源后同步更新 `index.html` 中的 `V`、各资源的 `?v=` 参数、`sw.js` 中的 `CACHE_NAME` 与 `CORE_ASSETS`。
+
+### 2. 在线检查更新(联网时)
+
+App 启动 3 秒后静默检查 `https://api.github.com/repos/Zerometa428/wps-study-helper/releases/latest`,之后每 6 小时最多自动检查一次;离线或请求失败时完全静默,不打扰用户。
+
+- 把 Release 的 `tag_name`(如 `v1.9`)与 `APP_VERSION` 比较,更新则弹窗展示新版本号与 Release 说明;
+- 「立即更新」通过系统浏览器打开 Release 中第一个 `.apk` 资产下载,下载后按系统提示允许「安装未知来源应用」;
+- 「稍后再说」把该版本记入 `localStorage['wps_update_skip_ver']`,同一版本不再自动打扰(手动检查仍会提示);
+- 「我的 → 检查更新」可随时手动检查,并显示当前版本号。
+
+### 3. 发布新版本流程
+
+1. 改代码后:`APP_VERSION` 改为新版本号;`index.html` 的 `V` 与 `?v=`、`sw.js` 的 `CACHE_NAME` 一起 +1;`build.gradle` 的 `versionName` 同步、`versionCode` +1;
+2. `npx cap sync android` 同步网页资源,再执行 `gradle :app:assembleRelease` 生成 APK;
+3. 在 GitHub 创建 Release:**tag 必须是 `vX.Y` 格式**(如 `v1.9`),上传 APK 并把附件命名为 `WPS.apk`(或任意 `*.apk`,App 取第一个 apk 附件);
+4. Release 正文会原样显示在更新弹窗里,写好「本次更新内容」。
+
+> ⚠️ **签名证书**:`android/app/wps-release.jks`(别名 `wps`,口令见 `build.gradle` 的 `signingConfigs.release`)是覆盖升级的唯一凭据,**务必备份且不要提交到仓库**。丢失后新包签名不同,老用户只能卸载重装,学习进度(localStorage)会丢。
+> 历史遗留:v1.8 及更早的 APK 使用 debug 证书签名且私钥已丢失,所以从 v1.9 起是一次性签名变更 —— 老用户需卸载旧版再装 v1.9,之后所有版本都能正常覆盖升级。
 
 ## 💾 本地数据存储
 

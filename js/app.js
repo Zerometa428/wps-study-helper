@@ -12,6 +12,15 @@
   const LS_PRACTICE = 'wps_learn_practice_v1';
   const LS_WRONG = 'wps_learn_wrong_v1';
 
+  /* ---------- 版本与在线更新 ---------- */
+  const APP_VERSION = '1.9.0';                 // 发版时同步修改 android/app/build.gradle 的 versionName
+  const UPDATE_REPO = 'Zerometa428/wps-study-helper';
+  const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
+  const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
+  const LS_UPDATE_LAST = 'wps_update_checked_at';
+  const LS_UPDATE_SKIP = 'wps_update_skip_ver';
+  const UPDATE_INTERVAL = 6 * 60 * 60 * 1000;  // 自动检查间隔:6 小时
+
   const store = {
     getProgress() {
       try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; }
@@ -160,6 +169,40 @@
   /* ---------- 页面容器 ---------- */
   const app = document.getElementById('app');
 
+  /* 动态测量底部导航真实高度,保证正文不被遮挡 */
+  function syncTabbarHeight() {
+    const bar = document.getElementById('tabbar');
+    if (!bar) return;
+    const h = Math.ceil(bar.getBoundingClientRect().height);
+    document.documentElement.style.setProperty('--tabbar-h', h + 'px');
+    document.body.style.paddingBottom = (h + 14) + 'px';
+  }
+
+  /* 顶部安全区:防止返回按钮被手机状态栏(时间/电量)遮挡 */
+  function syncSafeTop() {
+    let top = 0;
+    try {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+        'padding-top:env(safe-area-inset-top,0px);';
+      document.body.appendChild(probe);
+      top = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+      probe.remove();
+    } catch (e) { top = 0; }
+    // 独立窗口(已安装 App / PWA 全屏)且系统未报告安全区时,给一个保守留白
+    let standalone = false;
+    try {
+      standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true ||
+        (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+    } catch (e) { standalone = false; }
+    if (standalone && top < 8) top = 26;
+    if (top > 0) document.documentElement.style.setProperty('--safe-top', top + 'px');
+  }
+
+  window.addEventListener('resize', function () { syncTabbarHeight(); syncSafeTop(); });
+  window.addEventListener('orientationchange', () => setTimeout(function () { syncTabbarHeight(); syncSafeTop(); }, 120));
+
   function render(html, title, opts) {
     opts = opts || {};
     const back = opts.back || '';
@@ -176,6 +219,9 @@
     app.scrollTop = 0;
     window.scrollTo(0, 0);
     updateTabbar(opts.tab || '');
+    // 导航栏渲染后测量高度(下一帧确保布局完成)
+    requestAnimationFrame(syncTabbarHeight);
+    setTimeout(syncTabbarHeight, 260);
   }
 
   /* ---------- 底部导航(6 tab) ---------- */
@@ -218,6 +264,151 @@
     mask.querySelector('[data-m-ok]').addEventListener('click', () => { mask.remove(); cb && cb(); });
     mask.addEventListener('click', e => { if (e.target === mask) mask.remove(); });
     document.body.appendChild(mask);
+  }
+
+  /* ---------- 在线更新(GitHub Releases) ---------- */
+  function parseVer(s) {
+    return String(s || '').replace(/^v/i, '').trim()
+      .split(/[.\-+_]/)
+      .map(function (n) { return parseInt(n, 10) || 0; });
+  }
+
+  function isNewerVer(latest, current) {
+    const a = parseVer(latest), b = parseVer(current);
+    const len = Math.max(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+      const x = a[i] || 0, y = b[i] || 0;
+      if (x !== y) return x > y;
+    }
+    return false;
+  }
+
+  // 用系统浏览器打开链接(APK 下载走浏览器,避免 WebView 无法下载)
+  function openExternal(url) {
+    try {
+      const isNative = window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function'
+        && window.Capacitor.isNativePlatform();
+      if (isNative) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+      const w = window.open(url, '_blank');
+      if (!w) location.href = url;
+    } catch (e) {
+      try { location.href = url; } catch (e2) { /* 忽略 */ }
+    }
+  }
+
+  function fetchLatestRelease() {
+    return new Promise(function (resolve, reject) {
+      if (typeof fetch !== 'function') { reject(new Error('当前环境不支持联网检查')); return; }
+      let ctrl = null, timer = null;
+      try {
+        if (typeof AbortController === 'function') ctrl = new AbortController();
+      } catch (e) { ctrl = null; }
+      if (ctrl) timer = setTimeout(function () { ctrl.abort(); }, 12000);
+      fetch(UPDATE_API, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { 'Accept': 'application/vnd.github+json' },
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (r) {
+        if (timer) clearTimeout(timer);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(resolve).catch(function (e) {
+        if (timer) clearTimeout(timer);
+        reject(e);
+      });
+    });
+  }
+
+  function releaseApkUrl(rel) {
+    const assets = (rel && rel.assets) || [];
+    for (let i = 0; i < assets.length; i++) {
+      if (/\.apk$/i.test(assets[i].name || '') && assets[i].browser_download_url) {
+        return assets[i].browser_download_url;
+      }
+    }
+    return (rel && rel.html_url) || UPDATE_PAGE;
+  }
+
+  function showUpdateDialog(rel) {
+    const latest = String(rel.tag_name || '').replace(/^v/i, '');
+    let notes = String(rel.body || '').replace(/\r/g, '').trim();
+    if (notes.length > 800) notes = notes.slice(0, 800) + '…';
+    if (!notes) notes = '本次更新优化了学习体验,建议更新到最新版本。';
+
+    const mask = el(`
+      <div class="modal-mask">
+        <div class="modal update-modal">
+          <div class="m-ico">🎉</div>
+          <h3>发现新版本 v${esc(latest)}</h3>
+          <p class="up-ver">当前版本 v${esc(APP_VERSION)}</p>
+          <div class="up-notes">${esc(notes)}</div>
+          <div class="btn-row">
+            <button class="btn-ghost" data-u-later>稍后</button>
+            <button class="btn-primary" data-u-go>立即更新</button>
+          </div>
+        </div>
+      </div>`);
+
+    mask.querySelector('[data-u-later]').addEventListener('click', function () {
+      try { localStorage.setItem(LS_UPDATE_SKIP, latest); } catch (e) { /* 忽略 */ }
+      mask.remove();
+    });
+    mask.querySelector('[data-u-go]').addEventListener('click', function () {
+      openExternal(releaseApkUrl(rel));
+      mask.remove();
+      showModal('📥', '已打开下载页面',
+        '浏览器将下载新版本 APK。下载完成后点击安装;若提示「禁止安装未知应用」,请允许浏览器安装应用后重试。',
+        '知道了');
+    });
+    mask.addEventListener('click', function (e) { if (e.target === mask) mask.remove(); });
+    document.body.appendChild(mask);
+  }
+
+  function runUpdateCheck(silent) {
+    if (navigator.onLine === false) {
+      if (!silent) showModal('📶', '当前无网络', '请连接网络后再检查更新。', '知道了');
+      return Promise.resolve(null);
+    }
+    return fetchLatestRelease().then(function (rel) {
+      try { localStorage.setItem(LS_UPDATE_LAST, String(Date.now())); } catch (e) { /* 忽略 */ }
+      const latest = String((rel && rel.tag_name) || '').replace(/^v/i, '');
+      if (!latest) throw new Error('版本信息为空');
+      if (isNewerVer(latest, APP_VERSION)) {
+        let skipped = '';
+        try { skipped = localStorage.getItem(LS_UPDATE_SKIP) || ''; } catch (e) { skipped = ''; }
+        if (silent && skipped === latest) return null;
+        showUpdateDialog(rel);
+        return rel;
+      }
+      if (!silent) {
+        showModal('✅', '已是最新版本', '当前版本 v' + APP_VERSION + ',已是最新版。', '好的');
+      }
+      return null;
+    }).catch(function (e) {
+      if (!silent) {
+        showModal('⚠️', '检查更新失败',
+          '暂时无法连接到 GitHub,请检查网络后重试。(' + ((e && e.message) || '网络错误') + ')', '知道了');
+      }
+      return null;
+    });
+  }
+
+  function autoCheckUpdate() {
+    try {
+      if (navigator.onLine === false) return;
+      const last = parseInt(localStorage.getItem(LS_UPDATE_LAST) || '0', 10);
+      if (last && Date.now() - last < UPDATE_INTERVAL) return;
+      runUpdateCheck(true);
+    } catch (e) { /* 忽略 */ }
   }
 
   /* ============================================================
@@ -1451,6 +1642,14 @@
       <div class="list menu-list">
         <div class="list-item" data-nav="#/kb"><div class="li-icon">🔍</div><div class="li-main"><div class="li-title">知识库检索</div></div><div class="li-arrow">›</div></div>
         <div class="list-item" data-nav="#/funcs"><div class="li-icon">🧮</div><div class="li-main"><div class="li-title">函数库案例</div></div><div class="li-arrow">›</div></div>
+        <div class="list-item" data-update>
+          <div class="li-icon">🔄</div>
+          <div class="li-main">
+            <div class="li-title">检查更新</div>
+            <div class="li-sub">当前版本 v${esc(APP_VERSION)}${navigator.onLine === false ? ' · 当前离线' : ''}</div>
+          </div>
+          <div class="li-arrow">›</div>
+        </div>
         <div class="list-item" data-reset>
           <div class="li-icon">🗑️</div>
           <div class="li-main"><div class="li-title">重置学习进度</div></div>
@@ -1466,6 +1665,19 @@
         pageMine();
       });
     });
+
+    const upItem = app.querySelector('[data-update]');
+    if (upItem) {
+      upItem.addEventListener('click', function () {
+        const sub = upItem.querySelector('.li-sub');
+        if (sub) sub.textContent = '正在检查更新…';
+        runUpdateCheck(false).then(function () {
+          if (sub && document.body.contains(sub)) {
+            sub.textContent = '当前版本 v' + APP_VERSION + (navigator.onLine === false ? ' · 当前离线' : '');
+          }
+        });
+      });
+    }
   }
 
   /* ---------- 路由 ---------- */
@@ -1502,5 +1714,9 @@
 
   window.addEventListener('hashchange', router);
   if (!location.hash) location.hash = '#/';
+  syncSafeTop();
   router();
+
+  // 启动后联网检查更新(有网且距上次检查超过 6 小时才会请求)
+  setTimeout(autoCheckUpdate, 3000);
 })();

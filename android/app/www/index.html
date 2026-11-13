@@ -8,21 +8,48 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="WPS学习">
   <title>WPS 学习助手</title>
-  <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="manifest" href="manifest.json?v=9">
+  <link rel="stylesheet" href="css/style.css?v=9">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <script>
+    /* ===== 强制更新机制:检测到旧版本时,清理 Service Worker 与缓存并重载 ===== */
+    (function () {
+      var V = 9;
+      try {
+        var old = localStorage.getItem('wps_app_ver');
+        if (old && String(old) !== String(V)) {
+          // 清理所有 Service Worker
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              regs.forEach(function (r) { r.unregister(); });
+            });
+          }
+          // 清理所有缓存
+          if (window.caches) {
+            caches.keys().then(function (keys) {
+              keys.forEach(function (k) { caches.delete(k); });
+            });
+          }
+          localStorage.setItem('wps_app_ver', V);
+          location.reload(true);
+          return;
+        }
+        localStorage.setItem('wps_app_ver', V);
+      } catch (e) { /* localStorage 不可用时忽略 */ }
+    })();
+  </script>
 </head>
 <body>
   <div id="app"></div>
   <nav id="tabbar" class="tabbar"></nav>
-  <script src="js/data.js"></script>
-  <script src="js/kb.js"></script>
-  <script src="js/functions.js"></script>
-  <script src="js/quiz-bank.js"></script>
-  <script src="js/exam-points.js"></script>
-  <script src="js/exam-past.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/data.js?v=9"></script>
+  <script src="js/kb.js?v=9"></script>
+  <script src="js/functions.js?v=9"></script>
+  <script src="js/quiz-bank.js?v=9"></script>
+  <script src="js/exam-points.js?v=9"></script>
+  <script src="js/exam-past.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
   <script>
     // 注册 Service Worker(PWA 离线支持;仅 https/localhost 生效)
     if ('serviceWorker' in navigator) {

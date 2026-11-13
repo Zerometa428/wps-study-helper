@@ -14,6 +14,14 @@ android/app/build/
 .vscode/
 .idea/
 
-#临时文件
+# 临时文件
 *.log
 tmp/
+
+# 安卓签名证书、本机构建缓存（禁止提交；证书请自行备份）
+android/app/wps-release.jks
+android/.gradle-home/
+android/.android-home/
+
+# cap sync / AGP 在 node_modules 里产生的构建输出
+android/app/node_modules/**/build/

@@ -10,6 +10,16 @@
   const LS_QUIZ = 'wps_learn_quiz_v1';
   const LS_BADGE_SEEN = 'wps_learn_badgeseen_v1';
   const LS_PRACTICE = 'wps_learn_practice_v1';
+  const LS_WRONG = 'wps_learn_wrong_v1';
+
+  /* ---------- 版本与在线更新 ---------- */
+  const APP_VERSION = '1.9.0';                 // 发版时同步修改 android/app/build.gradle 的 versionName
+  const UPDATE_REPO = 'Zerometa428/wps-study-helper';
+  const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
+  const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
+  const LS_UPDATE_LAST = 'wps_update_checked_at';
+  const LS_UPDATE_SKIP = 'wps_update_skip_ver';
+  const UPDATE_INTERVAL = 6 * 60 * 60 * 1000;  // 自动检查间隔:6 小时
 
   const store = {
     getProgress() {
@@ -35,20 +45,54 @@
       if (s.indexOf(id) === -1) { s.push(id); localStorage.setItem(LS_BADGE_SEEN, JSON.stringify(s)); }
     },
     getPractice() {
-      try { return JSON.parse(localStorage.getItem(LS_PRACTICE)) || { total: 0, correct: 0 }; }
+      try {
+        const p = JSON.parse(localStorage.getItem(LS_PRACTICE));
+        if (!p || typeof p.total !== 'number' || typeof p.correct !== 'number') {
+          return { total: 0, correct: 0 };
+        }
+        return p;
+      }
       catch (e) { return { total: 0, correct: 0 }; }
     },
     addPractice(correct, total) {
+      if (!total) return;
       const p = this.getPractice();
-      p.total += total;
-      p.correct += correct;
+      p.total = (p.total || 0) + total;
+      p.correct = (p.correct || 0) + (correct || 0);
       localStorage.setItem(LS_PRACTICE, JSON.stringify(p));
+    },
+    /* ---------- 错题本 ---------- */
+    getWrong() {
+      try { return JSON.parse(localStorage.getItem(LS_WRONG)) || {}; }
+      catch (e) { return {}; }
+    },
+    saveWrong(w) { localStorage.setItem(LS_WRONG, JSON.stringify(w)); },
+    // 记录一道错题:key 用题目内容做唯一标识
+    addWrong(q, o, a, src) {
+      const w = this.getWrong();
+      const key = 'w_' + q;
+      if (w[key]) {
+        w[key].count++;
+        w[key].lastAt = Date.now();
+      } else {
+        w[key] = { q, o, a, src, count: 1, lastAt: Date.now() };
+      }
+      this.saveWrong(w);
+    },
+    removeWrong(key) {
+      const w = this.getWrong();
+      delete w[key];
+      this.saveWrong(w);
+    },
+    wrongCount() {
+      return Object.keys(this.getWrong()).length;
     },
     resetAll() {
       localStorage.removeItem(LS_KEY);
       localStorage.removeItem(LS_QUIZ);
       localStorage.removeItem(LS_BADGE_SEEN);
       localStorage.removeItem(LS_PRACTICE);
+      localStorage.removeItem(LS_WRONG);
     }
   };
 
@@ -125,6 +169,40 @@
   /* ---------- 页面容器 ---------- */
   const app = document.getElementById('app');
 
+  /* 动态测量底部导航真实高度,保证正文不被遮挡 */
+  function syncTabbarHeight() {
+    const bar = document.getElementById('tabbar');
+    if (!bar) return;
+    const h = Math.ceil(bar.getBoundingClientRect().height);
+    document.documentElement.style.setProperty('--tabbar-h', h + 'px');
+    document.body.style.paddingBottom = (h + 14) + 'px';
+  }
+
+  /* 顶部安全区:防止返回按钮被手机状态栏(时间/电量)遮挡 */
+  function syncSafeTop() {
+    let top = 0;
+    try {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+        'padding-top:env(safe-area-inset-top,0px);';
+      document.body.appendChild(probe);
+      top = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+      probe.remove();
+    } catch (e) { top = 0; }
+    // 独立窗口(已安装 App / PWA 全屏)且系统未报告安全区时,给一个保守留白
+    let standalone = false;
+    try {
+      standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true ||
+        (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+    } catch (e) { standalone = false; }
+    if (standalone && top < 8) top = 26;
+    if (top > 0) document.documentElement.style.setProperty('--safe-top', top + 'px');
+  }
+
+  window.addEventListener('resize', function () { syncTabbarHeight(); syncSafeTop(); });
+  window.addEventListener('orientationchange', () => setTimeout(function () { syncTabbarHeight(); syncSafeTop(); }, 120));
+
   function render(html, title, opts) {
     opts = opts || {};
     const back = opts.back || '';
@@ -141,6 +219,9 @@
     app.scrollTop = 0;
     window.scrollTo(0, 0);
     updateTabbar(opts.tab || '');
+    // 导航栏渲染后测量高度(下一帧确保布局完成)
+    requestAnimationFrame(syncTabbarHeight);
+    setTimeout(syncTabbarHeight, 260);
   }
 
   /* ---------- 底部导航(6 tab) ---------- */
@@ -185,6 +266,151 @@
     document.body.appendChild(mask);
   }
 
+  /* ---------- 在线更新(GitHub Releases) ---------- */
+  function parseVer(s) {
+    return String(s || '').replace(/^v/i, '').trim()
+      .split(/[.\-+_]/)
+      .map(function (n) { return parseInt(n, 10) || 0; });
+  }
+
+  function isNewerVer(latest, current) {
+    const a = parseVer(latest), b = parseVer(current);
+    const len = Math.max(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+      const x = a[i] || 0, y = b[i] || 0;
+      if (x !== y) return x > y;
+    }
+    return false;
+  }
+
+  // 用系统浏览器打开链接(APK 下载走浏览器,避免 WebView 无法下载)
+  function openExternal(url) {
+    try {
+      const isNative = window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function'
+        && window.Capacitor.isNativePlatform();
+      if (isNative) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+      const w = window.open(url, '_blank');
+      if (!w) location.href = url;
+    } catch (e) {
+      try { location.href = url; } catch (e2) { /* 忽略 */ }
+    }
+  }
+
+  function fetchLatestRelease() {
+    return new Promise(function (resolve, reject) {
+      if (typeof fetch !== 'function') { reject(new Error('当前环境不支持联网检查')); return; }
+      let ctrl = null, timer = null;
+      try {
+        if (typeof AbortController === 'function') ctrl = new AbortController();
+      } catch (e) { ctrl = null; }
+      if (ctrl) timer = setTimeout(function () { ctrl.abort(); }, 12000);
+      fetch(UPDATE_API, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { 'Accept': 'application/vnd.github+json' },
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (r) {
+        if (timer) clearTimeout(timer);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(resolve).catch(function (e) {
+        if (timer) clearTimeout(timer);
+        reject(e);
+      });
+    });
+  }
+
+  function releaseApkUrl(rel) {
+    const assets = (rel && rel.assets) || [];
+    for (let i = 0; i < assets.length; i++) {
+      if (/\.apk$/i.test(assets[i].name || '') && assets[i].browser_download_url) {
+        return assets[i].browser_download_url;
+      }
+    }
+    return (rel && rel.html_url) || UPDATE_PAGE;
+  }
+
+  function showUpdateDialog(rel) {
+    const latest = String(rel.tag_name || '').replace(/^v/i, '');
+    let notes = String(rel.body || '').replace(/\r/g, '').trim();
+    if (notes.length > 800) notes = notes.slice(0, 800) + '…';
+    if (!notes) notes = '本次更新优化了学习体验,建议更新到最新版本。';
+
+    const mask = el(`
+      <div class="modal-mask">
+        <div class="modal update-modal">
+          <div class="m-ico">🎉</div>
+          <h3>发现新版本 v${esc(latest)}</h3>
+          <p class="up-ver">当前版本 v${esc(APP_VERSION)}</p>
+          <div class="up-notes">${esc(notes)}</div>
+          <div class="btn-row">
+            <button class="btn-ghost" data-u-later>稍后</button>
+            <button class="btn-primary" data-u-go>立即更新</button>
+          </div>
+        </div>
+      </div>`);
+
+    mask.querySelector('[data-u-later]').addEventListener('click', function () {
+      try { localStorage.setItem(LS_UPDATE_SKIP, latest); } catch (e) { /* 忽略 */ }
+      mask.remove();
+    });
+    mask.querySelector('[data-u-go]').addEventListener('click', function () {
+      openExternal(releaseApkUrl(rel));
+      mask.remove();
+      showModal('📥', '已打开下载页面',
+        '浏览器将下载新版本 APK。下载完成后点击安装;若提示「禁止安装未知应用」,请允许浏览器安装应用后重试。',
+        '知道了');
+    });
+    mask.addEventListener('click', function (e) { if (e.target === mask) mask.remove(); });
+    document.body.appendChild(mask);
+  }
+
+  function runUpdateCheck(silent) {
+    if (navigator.onLine === false) {
+      if (!silent) showModal('📶', '当前无网络', '请连接网络后再检查更新。', '知道了');
+      return Promise.resolve(null);
+    }
+    return fetchLatestRelease().then(function (rel) {
+      try { localStorage.setItem(LS_UPDATE_LAST, String(Date.now())); } catch (e) { /* 忽略 */ }
+      const latest = String((rel && rel.tag_name) || '').replace(/^v/i, '');
+      if (!latest) throw new Error('版本信息为空');
+      if (isNewerVer(latest, APP_VERSION)) {
+        let skipped = '';
+        try { skipped = localStorage.getItem(LS_UPDATE_SKIP) || ''; } catch (e) { skipped = ''; }
+        if (silent && skipped === latest) return null;
+        showUpdateDialog(rel);
+        return rel;
+      }
+      if (!silent) {
+        showModal('✅', '已是最新版本', '当前版本 v' + APP_VERSION + ',已是最新版。', '好的');
+      }
+      return null;
+    }).catch(function (e) {
+      if (!silent) {
+        showModal('⚠️', '检查更新失败',
+          '暂时无法连接到 GitHub,请检查网络后重试。(' + ((e && e.message) || '网络错误') + ')', '知道了');
+      }
+      return null;
+    });
+  }
+
+  function autoCheckUpdate() {
+    try {
+      if (navigator.onLine === false) return;
+      const last = parseInt(localStorage.getItem(LS_UPDATE_LAST) || '0', 10);
+      if (last && Date.now() - last < UPDATE_INTERVAL) return;
+      runUpdateCheck(true);
+    } catch (e) { /* 忽略 */ }
+  }
+
   /* ============================================================
    * 页面:首页
    * ============================================================ */
@@ -221,7 +447,7 @@
         <div class="big">一起学会 WPS Office</div>
         <div class="stats-row">
           <span>✅ 已完成 ${done}/${total} 课</span>
-          <span>🎯 已练 ${practice.total} 题</span>
+          <span>🎯 已练 ${practice.total} 题 · ${fmtPct(practice.correct, practice.total)}%</span>
         </div>
         <div class="hero-cta" data-nav="#/learn">继续学习 →</div>
       </div>
@@ -631,7 +857,7 @@
     }).join('');
 
     render(`
-      <div class="practice-bar">
+      <div class="practice-bar" data-refresh-stats>
         <div class="pb-info">📚 题库共 <b>${bankTotal}</b> 题</div>
         <div class="pb-info">🎯 已练 <b>${practice.total}</b> 题 · 正确率 <b>${fmtPct(practice.correct, practice.total)}%</b></div>
       </div>
@@ -645,6 +871,14 @@
           </div>
           <div class="li-arrow">›</div>
         </div>
+        <div class="list-item" data-nav="#/wrong">
+          <div class="li-icon" style="background:#fdf0f0">📕</div>
+          <div class="li-main">
+            <div class="li-title">错题本</div>
+            <div class="li-sub">${store.wrongCount()} 道错题 · 答错自动收录</div>
+          </div>
+          <div class="li-arrow">›</div>
+        </div>
       </div>
 
       <div class="section-title">📚 按模块练习</div>
@@ -655,6 +889,9 @@
       <div style="height:16px"></div>
     `, '题库', { tab: 'quiz' });
     bindNav();
+    // 点击统计栏刷新(兜底:重新读取 localStorage 渲染)
+    const bar = app.querySelector('[data-refresh-stats]');
+    if (bar) bar.addEventListener('click', () => pageQuizList());
   }
 
   /* ============================================================
@@ -668,13 +905,15 @@
       : (QUESTION_BANK[mid] || []);
     if (!pool.length) { location.hash = '#/quiz'; return; }
     const questions = shuffle(pool).slice(0, Math.min(10, pool.length));
+    const mod = MODULES.find(x => x.id === mid);
     practiceState = {
       questions,
       idx: 0,
       correct: 0,
       answered: false,
       selected: -1,
-      mid
+      mid,
+      src: mod ? mod.name : (mid === 'random' ? '随机练习' : '题库')
     };
     renderPracticeFrame();
   }
@@ -691,6 +930,8 @@
         if (i === q.a) { cls += ' correct'; }
         else if (i === s.selected) { cls += ' wrong'; }
         cls += ' disabled';
+      } else if (i === s.selected) {
+        cls += ' selected';
       }
       return `<button class="${cls}" data-opt="${i}">
         <span class="opt-letter">${LETTERS[i]}</span>
@@ -708,19 +949,35 @@
         <div class="qz-q">${esc(q.q)}</div>
         ${options}
         <div id="qz-feedback"></div>
-        ${s.answered ? `<button class="btn-primary" style="width:100%;margin-top:8px" data-next>${s.idx === s.questions.length - 1 ? '查看结果' : '下一题 →'}</button>` : ''}
+        ${!s.answered ? `
+          <button class="btn-submit" data-submit ${s.selected === -1 ? 'disabled' : ''}>提交答案</button>
+        ` : `
+          <button class="btn-primary" style="width:100%;margin-top:8px" data-next>${s.idx === s.questions.length - 1 ? '查看结果' : '下一题 →'}</button>
+        `}
       </div>
     `, '题库练习', { back: '#/quiz', tab: 'quiz' });
 
     if (!s.answered) {
+      // 点选项:仅选中高亮,不判题
       app.querySelectorAll('[data-opt]').forEach(b => {
         b.addEventListener('click', () => {
-          const i = parseInt(b.getAttribute('data-opt'), 10);
-          s.selected = i;
-          s.answered = true;
-          if (i === q.a) s.correct++;
+          s.selected = parseInt(b.getAttribute('data-opt'), 10);
           renderPracticeFrame();
         });
+      });
+      // 提交答案:判题并立即计入统计
+      const submit = app.querySelector('[data-submit]');
+      if (submit) submit.addEventListener('click', () => {
+        if (s.selected === -1) return;
+        s.answered = true;
+        if (s.selected === q.a) {
+          s.correct++;
+          store.addPractice(1, 1);
+        } else {
+          store.addPractice(0, 1);
+          store.addWrong(q.q, q.o, q.a, s.src || '题库');
+        }
+        renderPracticeFrame();
       });
     } else {
       const fb = app.querySelector('#qz-feedback');
@@ -737,6 +994,7 @@
         } else {
           s.idx++;
           s.answered = false;
+          s.selected = -1;
           renderPracticeFrame();
         }
       });
@@ -747,7 +1005,6 @@
     const s = practiceState;
     const total = s.questions.length;
     const score = Math.round((s.correct / total) * 100);
-    store.addPractice(s.correct, total);
 
     let verdict, sub;
     if (score === 100) { verdict = '🏆 满分!'; sub = '太厉害了!'; }
@@ -796,6 +1053,8 @@
         if (i === q.answer) { cls += ' correct'; }
         else if (i === s.selected) { cls += ' wrong'; }
         cls += ' disabled';
+      } else if (i === s.selected) {
+        cls += ' selected';
       }
       return `<button class="${cls}" data-opt="${i}">
         <span class="opt-letter">${LETTERS[i]}</span>
@@ -813,19 +1072,33 @@
         <div class="qz-q">${esc(q.q)}</div>
         ${options}
         <div id="qz-feedback"></div>
-        ${s.answered ? `<button class="btn-primary" style="width:100%;margin-top:8px" data-next>${s.idx === s.quiz.questions.length - 1 ? '查看结果' : '下一题 →'}</button>` : ''}
+        ${!s.answered ? `
+          <button class="btn-submit" data-submit ${s.selected === -1 ? 'disabled' : ''}>提交答案</button>
+        ` : `
+          <button class="btn-primary" style="width:100%;margin-top:8px" data-next>${s.idx === s.quiz.questions.length - 1 ? '查看结果' : '下一题 →'}</button>
+        `}
       </div>
     `, s.quiz.title, { back: '#/quiz', tab: 'quiz' });
 
     if (!s.answered) {
       app.querySelectorAll('[data-opt]').forEach(b => {
         b.addEventListener('click', () => {
-          const i = parseInt(b.getAttribute('data-opt'), 10);
-          s.selected = i;
-          s.answered = true;
-          if (i === q.answer) s.correct++;
+          s.selected = parseInt(b.getAttribute('data-opt'), 10);
           renderQuizFrame();
         });
+      });
+      const submit = app.querySelector('[data-submit]');
+      if (submit) submit.addEventListener('click', () => {
+        if (s.selected === -1) return;
+        s.answered = true;
+        if (s.selected === q.answer) {
+          s.correct++;
+          store.addPractice(1, 1);
+        } else {
+          store.addPractice(0, 1);
+          store.addWrong(q.q, q.options, q.answer, '章节测验-' + s.quiz.title);
+        }
+        renderQuizFrame();
       });
     } else {
       const fb = app.querySelector('#qz-feedback');
@@ -842,6 +1115,7 @@
         } else {
           s.idx++;
           s.answered = false;
+          s.selected = -1;
           renderQuizFrame();
         }
       });
@@ -1048,6 +1322,8 @@
         if (i === q.a) { cls += ' correct'; }
         else if (i === s.selected) { cls += ' wrong'; }
         cls += ' disabled';
+      } else if (i === s.selected) {
+        cls += ' selected';
       }
       return `<button class="${cls}" data-opt="${i}">
         <span class="opt-letter">${LETTERS[i]}</span>
@@ -1065,19 +1341,33 @@
         <div class="qz-q">${esc(q.q)}</div>
         ${options}
         <div id="qz-feedback"></div>
-        ${s.answered ? `<button class="btn-primary" style="width:100%;margin-top:8px" data-next>${s.idx === s.questions.length - 1 ? '查看结果' : '下一题 →'}</button>` : ''}
+        ${!s.answered ? `
+          <button class="btn-submit" data-submit ${s.selected === -1 ? 'disabled' : ''}>提交答案</button>
+        ` : `
+          <button class="btn-primary" style="width:100%;margin-top:8px" data-next>${s.idx === s.questions.length - 1 ? '查看结果' : '下一题 →'}</button>
+        `}
       </div>
     `, s.label + ' · ' + (q.tag === '大题改编' ? '大题改编' : '选择题'), { back: '#/exam', tab: 'exam' });
 
     if (!s.answered) {
       app.querySelectorAll('[data-opt]').forEach(b => {
         b.addEventListener('click', () => {
-          const i = parseInt(b.getAttribute('data-opt'), 10);
-          s.selected = i;
-          s.answered = true;
-          if (i === q.a) s.correct++;
+          s.selected = parseInt(b.getAttribute('data-opt'), 10);
           renderPastFrame();
         });
+      });
+      const submit = app.querySelector('[data-submit]');
+      if (submit) submit.addEventListener('click', () => {
+        if (s.selected === -1) return;
+        s.answered = true;
+        if (s.selected === q.a) {
+          s.correct++;
+          store.addPractice(1, 1);
+        } else {
+          store.addPractice(0, 1);
+          store.addWrong(q.q, q.o, q.a, s.label + '-' + (q.tag === '大题改编' ? '大题改编' : '选择题'));
+        }
+        renderPastFrame();
       });
     } else {
       const fb = app.querySelector('#qz-feedback');
@@ -1094,6 +1384,7 @@
         } else {
           s.idx++;
           s.answered = false;
+          s.selected = -1;
           renderPastFrame();
         }
       });
@@ -1128,6 +1419,173 @@
   }
 
   /* ============================================================
+   * 页面:错题本
+   * ============================================================ */
+  function pageWrongList() {
+    const wrong = store.getWrong();
+    const keys = Object.keys(wrong).sort((a, b) => wrong[b].lastAt - wrong[a].lastAt);
+    const total = keys.length;
+
+    const items = keys.map(k => {
+      const w = wrong[k];
+      const srcLabel = w.src || '题库';
+      return `
+        <div class="list-item" style="flex-direction:column;align-items:flex-start;gap:8px">
+          <div style="width:100%;display:flex;align-items:center;gap:10px">
+            <div class="li-icon" style="background:#fdf0f0;color:var(--danger)">✗</div>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:14px;font-weight:600;line-height:1.5">${esc(w.q)}</div>
+              <div style="font-size:12px;color:var(--text-2);margin-top:3px">
+                ${esc(srcLabel)} · 错了 ${w.count} 次 · ${fmtTime(w.lastAt)}
+              </div>
+            </div>
+          </div>
+          <div style="width:100%;padding-left:50px;font-size:13px;color:var(--success)">
+            ✅ 正确答案:${esc(LETTERS[w.a])}. ${esc(w.o[w.a])}
+          </div>
+          <div style="width:100%;display:flex;gap:8px;padding-left:50px">
+            <button class="btn-ghost" style="padding:6px 14px;font-size:12.5px" data-wrong-del="${esc(k)}">移除</button>
+          </div>
+        </div>`;
+    }).join('');
+
+    render(`
+      <div class="practice-bar">
+        <div class="pb-info">📕 错题本共 <b>${total}</b> 题</div>
+        ${total ? '<div class="btn-primary" style="padding:8px 16px;font-size:13px" data-wrong-practice>重新练习</div>' : ''}
+      </div>
+      ${total ? `
+        <div class="list">${items}</div>
+      ` : `
+        <div class="empty"><div class="e-ico">🎉</div>错题本是空的!<br>做题时答错的题目会自动收进来,方便复习巩固</div>
+      `}
+      <div style="height:16px"></div>
+    `, '错题本', { back: '#/mine', tab: 'mine' });
+
+    // 移除错题
+    app.querySelectorAll('[data-wrong-del]').forEach(b => {
+      b.addEventListener('click', () => {
+        store.removeWrong(b.getAttribute('data-wrong-del'));
+        pageWrongList();
+      });
+    });
+    // 重新练习:走 hash 路由,保证返回按钮可用
+    const btn = app.querySelector('[data-wrong-practice]');
+    if (btn) btn.addEventListener('click', () => { location.hash = '#/wrong/practice'; });
+  }
+
+  function fmtTime(ts) {
+    const d = new Date(ts);
+    const now = new Date();
+    const sameDay = d.toDateString() === now.toDateString();
+    const pad = n => String(n).padStart(2, '0');
+    const hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    if (sameDay) return '今天 ' + hm;
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm;
+  }
+
+  /* ---------- 错题重新练习 ---------- */
+  let wrongState = null;
+
+  function pageWrongPractice() {
+    const wrong = store.getWrong();
+    const pool = Object.keys(wrong).map(k => ({ key: k, q: wrong[k].q, o: wrong[k].o, a: wrong[k].a }));
+    if (!pool.length) { location.hash = '#/wrong'; return; }
+    const questions = shuffle(pool).slice(0, Math.min(10, pool.length));
+    wrongState = {
+      questions,
+      idx: 0,
+      correct: 0,
+      answered: false,
+      selected: -1
+    };
+    renderWrongFrame();
+  }
+
+  function renderWrongFrame() {
+    const s = wrongState;
+    const q = s.questions[s.idx];
+    const pct = Math.round(((s.idx + (s.answered ? 1 : 0)) / s.questions.length) * 100);
+
+    const options = q.o.map((opt, i) => {
+      let cls = 'option';
+      if (s.answered) {
+        if (i === q.a) { cls += ' correct'; }
+        else if (i === s.selected) { cls += ' wrong'; }
+        cls += ' disabled';
+      } else if (i === s.selected) {
+        cls += ' selected';
+      }
+      return `<button class="${cls}" data-opt="${i}">
+        <span class="opt-letter">${LETTERS[i]}</span>
+        <span>${esc(opt)}</span>
+      </button>`;
+    }).join('');
+
+    render(`
+      <div class="quiz-question">
+        <div class="qz-progress">
+          <span>错题第 ${s.idx + 1} / ${s.questions.length} 题</span>
+          <div class="qz-bar"><i style="width:${pct}%"></i></div>
+          <span>${s.correct} 对</span>
+        </div>
+        <div class="qz-q">${esc(q.q)}</div>
+        ${options}
+        <div id="qz-feedback"></div>
+        ${!s.answered ? `
+          <button class="btn-submit" data-submit ${s.selected === -1 ? 'disabled' : ''}>提交答案</button>
+        ` : `
+          <button class="btn-primary" style="width:100%;margin-top:8px" data-next>${s.idx === s.questions.length - 1 ? '完成' : '下一题 →'}</button>
+        `}
+      </div>
+    `, '错题练习', { back: '#/wrong', tab: 'mine' });
+
+    if (!s.answered) {
+      app.querySelectorAll('[data-opt]').forEach(b => {
+        b.addEventListener('click', () => {
+          s.selected = parseInt(b.getAttribute('data-opt'), 10);
+          renderWrongFrame();
+        });
+      });
+      const submit = app.querySelector('[data-submit]');
+      if (submit) submit.addEventListener('click', () => {
+        if (s.selected === -1) return;
+        s.answered = true;
+        if (s.selected === q.a) {
+          s.correct++;
+          store.addPractice(1, 1);
+          // 答对了就从错题本移除
+          store.removeWrong(q.key);
+        } else {
+          store.addPractice(0, 1);
+          store.addWrong(q.q, q.o, q.a, '错题重练');
+        }
+        renderWrongFrame();
+      });
+    } else {
+      const fb = app.querySelector('#qz-feedback');
+      const isRight = s.selected === q.a;
+      fb.innerHTML = `
+        <div class="qz-explain">
+          ${isRight
+            ? '<b>✅ 回答正确!已从错题本移除 🎉</b>'
+            : `<b>❌ 仍未答对</b> · 正确答案是 <b>${LETTERS[q.a]}. ${esc(q.o[q.a])}</b>`}
+        </div>`;
+      app.querySelector('[data-next]').addEventListener('click', () => {
+        if (s.idx === s.questions.length - 1) {
+          const left = store.wrongCount();
+          showModal('📕', '错题练习完成', `本次答对 ${s.correct} 题,已从错题本移除。错题本还剩 ${left} 题。`, '返回错题本', () => location.hash = '#/wrong');
+        } else {
+          s.idx++;
+          s.answered = false;
+          s.selected = -1;
+          renderWrongFrame();
+        }
+      });
+    }
+  }
+
+  /* ============================================================
    * 页面:我的
    * ============================================================ */
   function pageMine() {
@@ -1136,6 +1594,7 @@
     const pct = fmtPct(done, total);
     const scores = store.getQuizScores();
     const practice = store.getPractice();
+    const wrongCount = store.wrongCount();
     const avg = practice.total
       ? Math.round((practice.correct / practice.total) * 100)
       : 0;
@@ -1163,6 +1622,19 @@
         <div class="stat-box"><div class="s-n">${avg}%</div><div class="s-t">练习正确率</div></div>
       </div>
 
+      <div class="section-title">📕 错题本</div>
+      <div class="list" style="margin-bottom:6px">
+        <div class="list-item" data-nav="#/wrong">
+          <div class="li-icon" style="background:#fdf0f0">📕</div>
+          <div class="li-main">
+            <div class="li-title">我的错题</div>
+            <div class="li-sub">${wrongCount} 道错题 · 答错自动收录,可重新练习</div>
+          </div>
+          ${wrongCount > 0 ? `<span style="background:var(--danger);color:#fff;border-radius:999px;padding:2px 10px;font-size:12px">${wrongCount}</span>` : ''}
+          <div class="li-arrow">›</div>
+        </div>
+      </div>
+
       <div class="section-title">🏆 成就徽章</div>
       <div class="badge-grid">${badgeHtml}</div>
 
@@ -1170,6 +1642,14 @@
       <div class="list menu-list">
         <div class="list-item" data-nav="#/kb"><div class="li-icon">🔍</div><div class="li-main"><div class="li-title">知识库检索</div></div><div class="li-arrow">›</div></div>
         <div class="list-item" data-nav="#/funcs"><div class="li-icon">🧮</div><div class="li-main"><div class="li-title">函数库案例</div></div><div class="li-arrow">›</div></div>
+        <div class="list-item" data-update>
+          <div class="li-icon">🔄</div>
+          <div class="li-main">
+            <div class="li-title">检查更新</div>
+            <div class="li-sub">当前版本 v${esc(APP_VERSION)}${navigator.onLine === false ? ' · 当前离线' : ''}</div>
+          </div>
+          <div class="li-arrow">›</div>
+        </div>
         <div class="list-item" data-reset>
           <div class="li-icon">🗑️</div>
           <div class="li-main"><div class="li-title">重置学习进度</div></div>
@@ -1185,6 +1665,19 @@
         pageMine();
       });
     });
+
+    const upItem = app.querySelector('[data-update]');
+    if (upItem) {
+      upItem.addEventListener('click', function () {
+        const sub = upItem.querySelector('.li-sub');
+        if (sub) sub.textContent = '正在检查更新…';
+        runUpdateCheck(false).then(function () {
+          if (sub && document.body.contains(sub)) {
+            sub.textContent = '当前版本 v' + APP_VERSION + (navigator.onLine === false ? ' · 当前离线' : '');
+          }
+        });
+      });
+    }
   }
 
   /* ---------- 路由 ---------- */
@@ -1212,6 +1705,8 @@
     if (route === 'quiz' && parts[1] === 'random') return pagePractice('random');
     if (route === 'quiz' && parts[1]) return pageQuizRun(parts[1]);
     if (route === 'practice' && parts[1]) return pagePractice(parts[1]);
+    if (route === 'wrong' && parts[1] === 'practice') return pageWrongPractice();
+    if (route === 'wrong') return pageWrongList();
     if (route === 'quiz') return pageQuizList();
     if (route === 'mine') return pageMine();
     return pageHome();
@@ -1219,5 +1714,9 @@
 
   window.addEventListener('hashchange', router);
   if (!location.hash) location.hash = '#/';
+  syncSafeTop();
   router();
+
+  // 启动后联网检查更新(有网且距上次检查超过 6 小时才会请求)
+  setTimeout(autoCheckUpdate, 3000);
 })();

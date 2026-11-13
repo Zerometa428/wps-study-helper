@@ -1,21 +1,21 @@
 /* ============================================================
  * WPS 学习助手 —— Service Worker(离线缓存)
- * 安装后首次打开缓存全部资源,离线也能使用
+ * 策略:网络优先,失败回退缓存 —— 保证每次打开都拿到最新版本
  * ============================================================ */
-const CACHE_NAME = 'wps-learn-v1';
+const CACHE_NAME = 'wps-learn-v9';
 
 const CORE_ASSETS = [
   './',
-  './index.html',
-  './manifest.json',
-  './css/style.css',
-  './js/data.js',
-  './js/kb.js',
-  './js/functions.js',
-  './js/quiz-bank.js',
-  './js/exam-points.js',
-  './js/exam-past.js',
-  './js/app.js',
+  './index.html?v=9',
+  './manifest.json?v=9',
+  './css/style.css?v=9',
+  './js/data.js?v=9',
+  './js/kb.js?v=9',
+  './js/functions.js?v=9',
+  './js/quiz-bank.js?v=9',
+  './js/exam-points.js?v=9',
+  './js/exam-past.js?v=9',
+  './js/app.js?v=9',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
@@ -27,7 +27,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// 激活:清理旧缓存
+// 激活:清理旧缓存,立即接管页面
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -36,12 +36,13 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 请求:优先缓存,失败回退缓存
+// 请求:网络优先(stale-while-revalidate),失败回退缓存
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   // 只处理同源请求
   if (url.origin !== self.location.origin) return;
-  // hash 路由不拦截
+
+  // 导航请求:网络优先,失败回退缓存的 index.html
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request).then((resp) => {
@@ -52,16 +53,15 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+
+  // 静态资源:网络优先,同时后台更新缓存;离线时用缓存
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((resp) => {
-        if (resp && resp.status === 200) {
-          const copy = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
-        }
-        return resp;
-      });
-    })
+    fetch(event.request).then((resp) => {
+      if (resp && resp.status === 200) {
+        const copy = resp.clone();
+        caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+      }
+      return resp;
+    }).catch(() => caches.match(event.request))
   );
 });
