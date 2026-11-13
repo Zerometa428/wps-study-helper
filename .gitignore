@@ -25,3 +25,6 @@ android/.android-home/
 
 # cap sync / AGP 在 node_modules 里产生的构建输出
 android/app/node_modules/**/build/
+
+# MemSearch 本地记忆索引
+.memsearch/

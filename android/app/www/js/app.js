@@ -13,7 +13,7 @@
   const LS_WRONG = 'wps_learn_wrong_v1';
 
   /* ---------- 版本与在线更新 ---------- */
-  const APP_VERSION = '1.9.0';                 // 发版时同步修改 android/app/build.gradle 的 versionName
+  const APP_VERSION = '1.10.0';                 // 发版时同步修改 android/app/build.gradle 的 versionName
   const UPDATE_REPO = 'Zerometa428/wps-study-helper';
   const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -164,6 +164,18 @@
       [a[i], a[j]] = [a[j], a[i]];
     }
     return a;
+  }
+
+  // 打乱选项顺序并同步正确答案下标,避免「答案总在 A」
+  function shuffleOpts(q) {
+    const order = shuffle(q.o.map((_, i) => i));
+    return { ...q, o: order.map(i => q.o[i]), a: order.indexOf(q.a) };
+  }
+
+  // 章节测验的题目字段是 options/answer,单独处理
+  function shuffleQuizOpts(q) {
+    const order = shuffle(q.options.map((_, i) => i));
+    return { ...q, options: order.map(i => q.options[i]), answer: order.indexOf(q.answer) };
   }
 
   /* ---------- 页面容器 ---------- */
@@ -904,7 +916,7 @@
       ? Object.keys(QUESTION_BANK).reduce((arr, k) => arr.concat(QUESTION_BANK[k]), [])
       : (QUESTION_BANK[mid] || []);
     if (!pool.length) { location.hash = '#/quiz'; return; }
-    const questions = shuffle(pool).slice(0, Math.min(10, pool.length));
+    const questions = shuffle(pool).slice(0, Math.min(10, pool.length)).map(shuffleOpts);
     const mod = MODULES.find(x => x.id === mid);
     practiceState = {
       questions,
@@ -1036,16 +1048,16 @@
   function pageQuizRun(qid) {
     const quiz = QUIZZES.find(q => q.id === qid);
     if (!quiz) { location.hash = '#/quiz'; return; }
-    quizState = { quiz, idx: 0, correct: 0, answered: false, selected: -1 };
+    quizState = { quiz, questions: quiz.questions.map(shuffleQuizOpts), idx: 0, correct: 0, answered: false, selected: -1 };
     renderQuizFrame();
   }
 
   function renderQuizFrame() {
     const s = quizState;
-    const q = s.quiz.questions[s.idx];
+    const q = s.questions[s.idx];
     const mod = MODULES.find(m => m.id === s.quiz.id);
     const color = mod ? mod.color : '#4A7CF7';
-    const pct = Math.round(((s.idx + (s.answered ? 1 : 0)) / s.quiz.questions.length) * 100);
+    const pct = Math.round(((s.idx + (s.answered ? 1 : 0)) / s.questions.length) * 100);
 
     const options = q.options.map((opt, i) => {
       let cls = 'option';
@@ -1065,7 +1077,7 @@
     render(`
       <div class="quiz-question">
         <div class="qz-progress">
-          <span>第 ${s.idx + 1} / ${s.quiz.questions.length} 题</span>
+          <span>第 ${s.idx + 1} / ${s.questions.length} 题</span>
           <div class="qz-bar"><i style="width:${pct}%"></i></div>
           <span>${s.correct} 对</span>
         </div>
@@ -1075,7 +1087,7 @@
         ${!s.answered ? `
           <button class="btn-submit" data-submit ${s.selected === -1 ? 'disabled' : ''}>提交答案</button>
         ` : `
-          <button class="btn-primary" style="width:100%;margin-top:8px" data-next>${s.idx === s.quiz.questions.length - 1 ? '查看结果' : '下一题 →'}</button>
+          <button class="btn-primary" style="width:100%;margin-top:8px" data-next>${s.idx === s.questions.length - 1 ? '查看结果' : '下一题 →'}</button>
         `}
       </div>
     `, s.quiz.title, { back: '#/quiz', tab: 'quiz' });
@@ -1110,7 +1122,7 @@
             : `<b>❌ 回答错误</b> · 正确答案是 <b>${LETTERS[q.answer]}. ${esc(q.options[q.answer])}</b>`}
         </div>`;
       app.querySelector('[data-next]').addEventListener('click', () => {
-        if (s.idx === s.quiz.questions.length - 1) {
+        if (s.idx === s.questions.length - 1) {
           renderQuizResult();
         } else {
           s.idx++;
@@ -1124,7 +1136,7 @@
 
   function renderQuizResult() {
     const s = quizState;
-    const total = s.quiz.questions.length;
+    const total = s.questions.length;
     const score = Math.round((s.correct / total) * 100);
     store.saveQuizScore(s.quiz.id, score);
 
@@ -1175,7 +1187,7 @@
       <div class="list-item" data-nav="#/exam/past/${y}">
         <div class="li-icon" style="background:#fff3e0">📄</div>
         <div class="li-main">
-          <div class="li-title">${y} 年真题</div>
+          <div class="li-title">${y} 年真题改编</div>
           <div class="li-sub">${pastStats.years[y]} 道题 · 选择题 + 大题改编</div>
         </div>
         <div class="li-arrow">›</div>
@@ -1187,7 +1199,7 @@
         <div class="big">计算机二级 WPS 备考</div>
         <div class="stats-row">
           <span>📋 考点 ${totalPoints} 个</span>
-          <span>📄 真题 ${pastStats.total} 道</span>
+          <span>📄 真题改编 ${pastStats.total} 道</span>
           <span>⏱ 120 分钟 · 60 分及格</span>
         </div>
       </div>
@@ -1195,12 +1207,12 @@
       <div class="section-title">📚 考点精讲(知识点讲解)</div>
       <div class="list">${catCards}</div>
 
-      <div class="section-title">📄 近三年真题(选择题形式)</div>
+      <div class="section-title">📄 历年真题改编(2023-2026 考向)</div>
       <div class="list" style="margin-bottom:12px">
         <div class="list-item" data-nav="#/exam/past/all">
           <div class="li-icon" style="background:#ffe8e8">🎲</div>
           <div class="li-main">
-            <div class="li-title">全部真题随机练习</div>
+            <div class="li-title">全部真题改编随机练习</div>
             <div class="li-sub">${pastStats.choice} 道选择题 + ${pastStats.adapted} 道大题改编题</div>
           </div>
           <div class="li-arrow">›</div>
@@ -1298,7 +1310,7 @@
       : EXAM_PAST_QUESTIONS.filter(q => q.year === year);
     if (!pool.length) { location.hash = '#/exam'; return; }
 
-    const questions = shuffle(pool).slice(0, Math.min(10, pool.length));
+    const questions = shuffle(pool).slice(0, Math.min(10, pool.length)).map(shuffleOpts);
     pastState = {
       questions,
       idx: 0,
@@ -1306,7 +1318,7 @@
       answered: false,
       selected: -1,
       year,
-      label: year === 'all' ? '全部真题' : year + ' 年真题'
+      label: year === 'all' ? '历年真题改编' : year + ' 年真题改编'
     };
     renderPastFrame();
   }
@@ -1397,8 +1409,8 @@
     const score = Math.round((s.correct / total) * 100);
 
     let verdict, sub;
-    if (score === 100) { verdict = '🏆 满分!'; sub = '真题全对,考试稳了!'; }
-    else if (score >= 80) { verdict = '🌟 非常棒!'; sub = '真题掌握得很好!'; }
+    if (score === 100) { verdict = '🏆 满分!'; sub = '真题改编全对,考试稳了!'; }
+    else if (score >= 80) { verdict = '🌟 非常棒!'; sub = '真题改编掌握得很好!'; }
     else if (score >= 60) { verdict = '👍 及格线以上'; sub = '继续巩固,冲刺更高分!'; }
     else { verdict = '💪 继续加油'; sub = '回看考点精讲再练!'; }
 
@@ -1491,7 +1503,7 @@
     const wrong = store.getWrong();
     const pool = Object.keys(wrong).map(k => ({ key: k, q: wrong[k].q, o: wrong[k].o, a: wrong[k].a }));
     if (!pool.length) { location.hash = '#/wrong'; return; }
-    const questions = shuffle(pool).slice(0, Math.min(10, pool.length));
+    const questions = shuffle(pool).slice(0, Math.min(10, pool.length)).map(shuffleOpts);
     wrongState = {
       questions,
       idx: 0,

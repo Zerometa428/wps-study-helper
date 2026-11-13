@@ -139,17 +139,17 @@ const shortcuts = [
   { key: 'Ctrl+N', func: '新建文档' },
   { key: 'Ctrl+;', func: '插入当前日期' },
   { key: 'Ctrl+Shift+;', func: '插入当前时间' },
-  { key: 'F5', func: '幻灯片从头放映' },
-  { key: 'Shift+F5', func: '幻灯片从当前页放映' },
+  { key: 'F5', func: '在 WPS 演示中从头放映' },
+  { key: 'Shift+F5', func: '在 WPS 演示中从当前页放映' },
   { key: 'Esc', func: '退出放映/取消' },
-  { key: 'F2', func: '编辑单元格/重命名' },
+  { key: 'F2', func: '在 WPS 表格中编辑单元格' },
   { key: 'Backspace', func: '删除光标前面的字' },
   { key: 'Delete', func: '删除光标后面的字' },
   { key: 'Enter', func: '换行/确认' },
   { key: 'Alt+Tab', func: '切换窗口' },
   { key: 'Ctrl+Home', func: '跳到文档开头' },
   { key: 'Ctrl+End', func: '跳到文档结尾' },
-  { key: 'Ctrl+Enter', func: '在选中区域填充' }
+  { key: 'Ctrl+Enter', func: '在 WPS 表格中填充选中区域' }
 ];
 const shortcutQuestions = [];
 const allFuncs = shortcuts.map(s => s.func);
@@ -171,7 +171,7 @@ const formats = [
   { ext: '.pptx', name: 'WPS 演示文稿', cat: 'ppt' },
   { ext: '.pdf', name: '便携式文档', cat: 'pdf' },
   { ext: '.txt', name: '纯文本文件', cat: 'pc' },
-  { ext: '.jpg', name: '图片文件', cat: 'pc' },
+  { ext: '.jpg', name: '图片文件(有损压缩)', cat: 'pc' },
   { ext: '.png', name: '图片文件(支持透明)', cat: 'pc' },
   { ext: '.mp4', name: '视频文件', cat: 'pc' },
   { ext: '.mp3', name: '音频文件', cat: 'pc' }
@@ -858,6 +858,18 @@ const bank = {
   'pdf-tips': HAND['pdf-tips'],
   'exam': HAND['exam'].concat(kbQuestions.filter((q, i) => i % 8 === 7))
 };
+
+/* ============================================================
+ * 去重:同一套题内题干相同只保留第一道
+ * ============================================================ */
+Object.keys(bank).forEach(mod => {
+  const seenQ = new Set();
+  bank[mod] = bank[mod].filter(item => {
+    if (seenQ.has(item.q)) return false;
+    seenQ.add(item.q);
+    return true;
+  });
+});
 
 /* ============================================================
  * 校验:每道题 4 个选项、答案在范围内、选项不重复
