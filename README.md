@@ -54,8 +54,12 @@
 │   └── app.js              # 应用逻辑:路由、页面渲染、进度/成就/错题系统
 ├── icons/                  # PWA 图标(192/512)
 ├── tools/
-│   └── gen-quiz.js         # 题库生成器(读取 functions.js/kb.js → 生成 quiz-bank.js)
+│   ├── gen-quiz.js         # 题库生成器(读取 functions.js/kb.js → 生成 quiz-bank.js)
+│   ├── publish-release.js  # 发布 GitHub Release 并上传 WPS.apk
+│   ├── update-selftest.js  # 更新检查逻辑自测(版本比较 / 附件解析)
+│   └── release-notes/      # 各版本更新说明(同时作为 Release 正文)
 ├── android/                # Capacitor Android 壳工程(见下方说明)
+│   └── app/wps-release.jks # 安卓签名证书(已 gitignore,务必备份)
 └── WPS学习助手.apk         # 已构建的 Android 安装包
 ```
 
@@ -114,9 +118,16 @@ App 启动 3 秒后静默检查 `https://api.github.com/repos/Zerometa428/wps-st
 ### 3. 发布新版本流程
 
 1. 改代码后:`APP_VERSION` 改为新版本号;`index.html` 的 `V` 与 `?v=`、`sw.js` 的 `CACHE_NAME` 一起 +1;`build.gradle` 的 `versionName` 同步、`versionCode` +1;
-2. `npx cap sync android` 同步网页资源,再执行 `gradle :app:assembleRelease` 生成 APK;
-3. 在 GitHub 创建 Release:**tag 必须是 `vX.Y` 格式**(如 `v1.9`),上传 APK 并把附件命名为 `WPS.apk`(或任意 `*.apk`,App 取第一个 apk 附件);
-4. Release 正文会原样显示在更新弹窗里,写好「本次更新内容」。
+2. `npx cap sync android` 同步网页资源,再执行 `gradle :app:assembleRelease` 生成 APK,把产物复制成根目录 `WPS学习助手.apk`;
+3. 在 GitHub 创建 Release:**tag 必须是 `vX.Y` 格式**(如 `v1.9`),上传 APK 并把附件命名为 `WPS.apk`(或任意 `*.apk`,App 取第一个 apk 附件)。仓库自带脚本可一次完成建 tag、写说明、传附件:
+
+   ```bash
+   set GITHUB_TOKEN=ghp_xxx        # 需要 repo 权限
+   node tools/publish-release.js v1.9 "v1.9.0 联网自动检查更新" tools/release-notes/v1.9.md "WPS学习助手.apk"
+   ```
+
+4. Release 正文会原样显示在更新弹窗里(超过 800 字截断),写好「本次更新内容」;`tools/release-notes/` 下按版本保存更新说明。
+5. 发布前可用 `node tools/update-selftest.js` 自测:校验版本比较、`*.apk` 附件解析,并打印线上最新版本与本地 `APP_VERSION` 的比较结果。
 
 > ⚠️ **签名证书**:`android/app/wps-release.jks`(别名 `wps`,口令见 `build.gradle` 的 `signingConfigs.release`)是覆盖升级的唯一凭据,**务必备份且不要提交到仓库**。丢失后新包签名不同,老用户只能卸载重装,学习进度(localStorage)会丢。
 > 历史遗留:v1.8 及更早的 APK 使用 debug 证书签名且私钥已丢失,所以从 v1.9 起是一次性签名变更 —— 老用户需卸载旧版再装 v1.9,之后所有版本都能正常覆盖升级。
