@@ -13,7 +13,7 @@
   const LS_WRONG = 'wps_learn_wrong_v1';
 
   /* ---------- 版本与在线更新 ---------- */
-  const APP_VERSION = '1.10.0';                 // 发版时同步修改 android/app/build.gradle 的 versionName
+  const APP_VERSION = '1.11.0';                 // 发版时同步修改 android/app/build.gradle 的 versionName
   const UPDATE_REPO = 'Zerometa428/wps-study-helper';
   const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -350,6 +350,89 @@
     return (rel && rel.html_url) || UPDATE_PAGE;
   }
 
+  // App 内原生更新插件(Android 壳内置):存在时可在应用内下载 APK 并调起系统安装器
+  function nativeUpdater() {
+    try {
+      const C = window.Capacitor;
+      if (!C || typeof C.isNativePlatform !== 'function' || !C.isNativePlatform()) return null;
+      if (!C.Plugins || !C.Plugins.ApkUpdater) return null;
+      return C.Plugins.ApkUpdater;
+    } catch (e) { return null; }
+  }
+
+  function downloadAndInstallInApp(rel) {
+    const up = nativeUpdater();
+    if (!up) return false;
+    const latest = String(rel.tag_name || '').replace(/^v/i, '');
+    const url = releaseApkUrl(rel);
+    const mask = el(`
+      <div class="modal-mask">
+        <div class="modal update-modal">
+          <div class="m-ico">📥</div>
+          <h3>正在下载 v${esc(latest)}</h3>
+          <p class="up-ver" data-dl-text>正在连接服务器…</p>
+          <div class="dl-bar"><i data-dl-bar style="width:0%"></i></div>
+          <div class="btn-row">
+            <button class="btn-ghost" data-dl-cancel>取消</button>
+          </div>
+        </div>
+      </div>`);
+    document.body.appendChild(mask);
+    const textEl = mask.querySelector('[data-dl-text]');
+    const barEl = mask.querySelector('[data-dl-bar]');
+    let cancelled = false;
+    let listener = null;
+
+    function cleanup() {
+      if (listener) { try { listener.remove(); } catch (e) { /* 忽略 */ } listener = null; }
+      if (mask.parentNode) mask.remove();
+    }
+
+    try {
+      listener = up.addListener('progress', function (p) {
+        if (cancelled) return;
+        const pct = (p && typeof p.percent === 'number') ? p.percent : -1;
+        if (pct >= 0) {
+          textEl.textContent = '已下载 ' + pct + '%';
+          barEl.style.width = Math.max(2, Math.min(100, pct)) + '%';
+        } else if (p && p.loaded) {
+          textEl.textContent = '已下载 ' + (p.loaded / 1048576).toFixed(1) + ' MB';
+        }
+      });
+    } catch (e) { listener = null; }
+
+    up.downloadAndInstall({ url: url, version: latest }).then(function (res) {
+      if (cancelled) return;
+      cleanup();
+      if (res && res.status === 'need_permission') {
+        try { up.requestInstallPermission(); } catch (e) { /* 忽略 */ }
+        showModal('🔐', '需要安装权限',
+          '系统还没允许「WPS学习助手」安装应用。已打开设置页,请开启「允许安装未知应用」,然后回到 App 重新点击「立即更新」。',
+          '去设置', function () {
+            try { up.requestInstallPermission(); } catch (e) { /* 忽略 */ }
+          });
+        return;
+      }
+      showModal('📲', '下载完成',
+        '新版本安装包已下载好,系统会自动弹出安装界面,确认安装即可。若没弹出,请再点一次「立即更新」。',
+        '知道了');
+    }).catch(function (e) {
+      if (cancelled) return;
+      cleanup();
+      showModal('⚠️', '下载失败',
+        '下载新版本失败:' + ((e && e.message) || '网络错误') + '。稍后可重试,或改用浏览器下载。',
+        '知道了', function () { openExternal(url); });
+    });
+
+    mask.querySelector('[data-dl-cancel]').addEventListener('click', function () {
+      cancelled = true;
+      try { up.cancelDownload(); } catch (e) { /* 忽略 */ }
+      cleanup();
+    });
+    mask.addEventListener('click', function (e) { if (e.target === mask) mask.remove(); });
+    return true;
+  }
+
   function showUpdateDialog(rel) {
     const latest = String(rel.tag_name || '').replace(/^v/i, '');
     let notes = String(rel.body || '').replace(/\r/g, '').trim();
@@ -375,8 +458,9 @@
       mask.remove();
     });
     mask.querySelector('[data-u-go]').addEventListener('click', function () {
-      openExternal(releaseApkUrl(rel));
+      if (downloadAndInstallInApp(rel)) { mask.remove(); return; }
       mask.remove();
+      openExternal(releaseApkUrl(rel));
       showModal('📥', '已打开下载页面',
         '浏览器将下载新版本 APK。下载完成后点击安装;若提示「禁止安装未知应用」,请允许浏览器安装应用后重试。',
         '知道了');

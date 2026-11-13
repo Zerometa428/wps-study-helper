@@ -2,20 +2,20 @@
  * WPS 学习助手 —— Service Worker(离线缓存)
  * 策略:网络优先,失败回退缓存 —— 保证每次打开都拿到最新版本
  * ============================================================ */
-const CACHE_NAME = 'wps-learn-v10';
+const CACHE_NAME = 'wps-learn-v11';
 
 const CORE_ASSETS = [
   './',
-  './index.html?v=10',
-  './manifest.json?v=10',
-  './css/style.css?v=10',
-  './js/data.js?v=10',
-  './js/kb.js?v=10',
-  './js/functions.js?v=10',
-  './js/quiz-bank.js?v=10',
-  './js/exam-points.js?v=10',
-  './js/exam-past.js?v=10',
-  './js/app.js?v=10',
+  './index.html?v=11',
+  './manifest.json?v=11',
+  './css/style.css?v=11',
+  './js/data.js?v=11',
+  './js/kb.js?v=11',
+  './js/functions.js?v=11',
+  './js/quiz-bank.js?v=11',
+  './js/exam-points.js?v=11',
+  './js/exam-past.js?v=11',
+  './js/app.js?v=11',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];

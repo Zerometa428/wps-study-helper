@@ -732,6 +732,22 @@ body {
   white-space: pre-wrap;
   word-break: break-word;
 }
+.update-modal .dl-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.update-modal .dl-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width .25s ease;
+}
 
 /* ============================================================
  * 知识库 / 函数库 / 搜索 / 练习模式

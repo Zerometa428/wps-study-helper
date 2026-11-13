@@ -39,9 +39,9 @@
 ## 📁 目录结构
 
 ```
-├── index.html              # 入口页(移动端 PWA,内置缓存版本强制更新 v9)
+├── index.html              # 入口页(移动端 PWA,内置缓存版本强制更新 v11)
 ├── manifest.json           # PWA 清单
-├── sw.js                   # Service Worker(网络优先,缓存名 wps-learn-v9)
+├── sw.js                   # Service Worker(网络优先,缓存名 wps-learn-v11)
 ├── css/
 │   └── style.css           # 移动端样式(942 行,含深色变量体系)
 ├── js/
@@ -59,7 +59,8 @@
 │   ├── update-selftest.js  # 更新检查逻辑自测(版本比较 / 附件解析)
 │   └── release-notes/      # 各版本更新说明(同时作为 Release 正文)
 ├── android/                # Capacitor Android 壳工程(见下方说明)
-│   └── app/wps-release.jks # 安卓签名证书(已 gitignore,务必备份)
+│   ├── app/wps-release.jks # 安卓签名证书(已 gitignore,务必备份)
+│   └── .../ApkUpdaterPlugin.java # 应用内下载更新 APK 的原生插件(调起系统安装器)
 └── WPS学习助手.apk         # 已构建的 Android 安装包
 ```
 
@@ -100,9 +101,9 @@ npx cap open android     # 用 Android Studio 打开并构建
 
 ### 1. 应用版本号
 
-- `js/app.js` 顶部常量 `APP_VERSION`(当前 `1.10.0`)是展示给用户、并与 GitHub Release 比较的唯一版本号;
+- `js/app.js` 顶部常量 `APP_VERSION`(当前 `1.11.0`)是展示给用户、并与 GitHub Release 比较的唯一版本号;
 - 打包前必须同步 `android/app/android/app/build.gradle` 的 `versionName` 并递增 `versionCode`;
-- `index.html` 中的 `V`、各资源 `?v=` 参数、`sw.js` 的 `CACHE_NAME` 是**缓存版本**(当前 `v9`),与 APP_VERSION 无关,但每次发版都要一起 +1,否则 WebView 仍会读到旧缓存。
+- `index.html` 中的 `V`、各资源 `?v=` 参数、`sw.js` 的 `CACHE_NAME` 是**缓存版本**(当前 `v11`),与 APP_VERSION 无关,但每次发版都要一起 +1,否则 WebView 仍会读到旧缓存。
 
 发版时改动文件:修改资源后同步更新 `index.html` 中的 `V`、各资源的 `?v=` 参数、`sw.js` 中的 `CACHE_NAME` 与 `CORE_ASSETS`。
 
@@ -110,10 +111,14 @@ npx cap open android     # 用 Android Studio 打开并构建
 
 App 启动 3 秒后静默检查 `https://api.github.com/repos/Zerometa428/wps-study-helper/releases/latest`,之后每 6 小时最多自动检查一次;离线或请求失败时完全静默,不打扰用户。
 
-- 把 Release 的 `tag_name`(如 `v1.9`)与 `APP_VERSION` 比较,更新则弹窗展示新版本号与 Release 说明;
-- 「立即更新」通过系统浏览器打开 Release 中第一个 `.apk` 资产下载,下载后按系统提示允许「安装未知来源应用」;
+- 把 Release 的 `tag_name`(如 `v1.11`)与 `APP_VERSION` 比较,更新则弹窗展示新版本号与 Release 说明;
+- 「立即更新」在 Android APK 内**不跳浏览器**:由原生插件 `ApkUpdaterPlugin`(Capacitor 插件名 `ApkUpdater`)在后台线程把 Release 里的 `*.apk` 下载到应用缓存目录,弹窗内实时显示百分比,下载完成后通过 `FileProvider` 调起**系统安装器**,用户确认即可覆盖安装;
+- 首次使用需在系统设置里允许本应用「安装未知应用」(`REQUEST_INSTALL_PACKAGES` 权限,Android 8+ 由用户在设置页确认),插件会引导跳转;
+- 浏览器/PWA 环境没有该插件,自动回退为「新标签页打开下载链接」;下载失败时也会提供浏览器下载兜底;
 - 「稍后再说」把该版本记入 `localStorage['wps_update_skip_ver']`,同一版本不再自动打扰(手动检查仍会提示);
 - 「我的 → 检查更新」可随时手动检查,并显示当前版本号。
+
+> 说明:Android 不允许普通应用静默安装,所以「应用内更新」= 应用内下载 + 调起系统安装界面,最后一步仍需用户点「安装」确认。这是系统限制,不是实现偷懒。
 
 ### 3. 发布新版本流程
 
