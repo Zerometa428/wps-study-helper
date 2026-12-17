@@ -623,6 +623,206 @@ body {
   font-size: 17px;
 }
 
+/* ---------- 二级 WPS 备考首页 ---------- */
+.prep-home-head { padding: 17px 18px 2px; }
+.prep-home-head .greet { color: var(--text-2); font-size: 13px; }
+.prep-eyebrow, .prep-section-kicker {
+  color: #9b4650;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.prep-eyebrow { margin-top: 3px; }
+
+.prep-home-hero {
+  position: relative;
+  overflow: hidden;
+  margin: 12px 14px 14px;
+  padding: 22px 20px 17px;
+  border-radius: 22px;
+  color: #fff;
+  background: linear-gradient(135deg, #202b43 0%, #303c58 58%, #4d3446 100%);
+  box-shadow: 0 12px 28px rgba(32, 43, 67, .16);
+}
+.prep-home-hero::after {
+  content: '';
+  position: absolute;
+  width: 190px;
+  height: 190px;
+  right: -83px;
+  top: -104px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 50%;
+  box-shadow: 0 0 0 22px rgba(255,255,255,.035), 0 0 0 48px rgba(255,255,255,.025);
+  pointer-events: none;
+}
+.prep-hero-copy { position: relative; z-index: 1; }
+.prep-label {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 999px;
+  padding: 4px 9px;
+  color: #fff;
+  background: rgba(255,255,255,.10);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .03em;
+}
+.prep-home-hero h1 {
+  position: relative;
+  margin-top: 15px;
+  font-size: 25px;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+}
+.prep-home-hero p, .exam-hub-hero p {
+  margin-top: 7px;
+  color: rgba(255,255,255,.75);
+  font-size: 13px;
+}
+.prep-primary, .exam-hub-cta {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  margin-top: 17px;
+  border: 0;
+  border-radius: 11px;
+  padding: 11px 15px;
+  color: #962d3c;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.prep-home-metrics {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 20px;
+  padding-top: 13px;
+  border-top: 1px solid rgba(255,255,255,.18);
+}
+.prep-home-metrics div { display: flex; flex-direction: column; gap: 1px; }
+.prep-home-metrics div + div { padding-left: 14px; border-left: 1px solid rgba(255,255,255,.17); }
+.prep-home-metrics strong { font-size: 18px; line-height: 1.2; }
+.prep-home-metrics span { color: rgba(255,255,255,.68); font-size: 11px; }
+
+.prep-home-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 14px 14px; }
+.prep-action-card {
+  display: grid;
+  grid-template-columns: 36px minmax(0,1fr) 12px;
+  align-items: center;
+  gap: 9px;
+  min-height: 77px;
+  padding: 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  color: var(--text);
+  background: var(--card);
+  text-align: left;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.prep-action-icon {
+  display: flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  color: #a92e40;
+  background: #fff0f0;
+  font-size: 18px;
+}
+.prep-action-icon.warm { color: #a56b28; background: #fff4e6; }
+.prep-action-card strong, .prep-action-card small { display: block; }
+.prep-action-card strong { font-size: 13px; }
+.prep-action-card small { margin-top: 2px; color: var(--text-2); font-size: 10.5px; line-height: 1.35; }
+.prep-action-card b { color: #aeb5c1; font-size: 16px; font-weight: 500; }
+
+.prep-home-progress { margin: 0 14px 14px; padding: 15px 16px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
+.prep-progress-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.prep-progress-top h2 { margin-top: 3px; font-size: 15px; }
+.prep-progress-count { color: var(--text-2); font-size: 12px; }
+.prep-progress-track { height: 6px; margin-top: 12px; overflow: hidden; border-radius: 999px; background: #f0e9ea; }
+.prep-progress-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #b23a4b, #de7c73); }
+.prep-text-link { display: flex; width: 100%; justify-content: space-between; margin-top: 10px; padding: 0; border: 0; color: #a33141; background: transparent; font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.prep-more-title { margin-top: 17px; }
+.prep-utility-links { display: grid; grid-template-columns: repeat(3,1fr); gap: 9px; margin: 0 14px 14px; }
+.prep-utility-links button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; border: 1px solid var(--border); border-radius: 12px; color: #4c5564; background: var(--card); font: inherit; font-size: 12px; cursor: pointer; }
+.prep-utility-links button span { color: #a43b49; font-size: 15px; font-weight: 700; }
+.prep-daily-tip { margin-bottom: 14px; border-color: #f0e6d3; background: #fffaf1; color: #806d4b; }
+.prep-daily-tip small { display: block; margin-top: 3px; color: #9a8968; font-size: 11px; }
+
+/* ---------- 二级 WPS 备考专区 ---------- */
+.exam-hub-hero {
+  margin: 9px 14px 16px;
+  padding: 21px 19px 16px;
+  border-radius: 21px;
+  color: #fff;
+  background: linear-gradient(135deg, #242f48, #453447 100%);
+  box-shadow: 0 10px 24px rgba(36,47,72,.14);
+}
+.exam-hub-hero h2 { margin-top: 12px; font-size: 22px; line-height: 1.3; }
+.exam-hub-cta { margin-top: 14px; }
+.exam-hub-stats { display: flex; gap: 20px; margin-top: 17px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.17); color: rgba(255,255,255,.72); font-size: 11px; }
+.exam-hub-stats strong { margin-right: 4px; color: #fff; font-size: 15px; }
+.exam-section-title { margin-top: 18px; }
+.exam-section-note { color: var(--text-2); font-size: 11px; font-weight: 400; }
+.exam-category-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin: 4px 14px 14px; }
+.exam-category-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px 1fr 12px;
+  grid-template-rows: 21px 18px;
+  align-items: center;
+  column-gap: 9px;
+  min-height: 73px;
+  padding: 11px 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--card);
+  text-align: left;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.exam-category-icon { grid-row: 1 / span 2; display: flex; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 10px; font-size: 17px; }
+.exam-category-card strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.exam-category-card small { color: var(--text-2); font-size: 10.5px; }
+.exam-category-arrow { grid-column: 3; grid-row: 1 / span 2; color: #b7bdc8; font-size: 14px; }
+.exam-past-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 14px 9px; padding: 13px 14px; border: 1px solid var(--border); border-radius: 15px; background: var(--card); box-shadow: var(--shadow); }
+.exam-past-card strong, .exam-past-card small { display: block; }
+.exam-past-card strong { font-size: 13px; }
+.exam-past-card small { margin-top: 3px; color: var(--text-2); font-size: 10.5px; }
+.exam-past-card button { flex: 0 0 auto; border: 0; border-radius: 9px; padding: 9px 10px; color: #fff; background: #a93647; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.exam-year-row { display: flex; gap: 8px; overflow-x: auto; margin: 0 14px 14px; padding: 1px 0 3px; scrollbar-width: none; }
+.exam-year-row::-webkit-scrollbar { display: none; }
+.exam-year-chip { flex: 0 0 auto; border: 1px solid var(--border); border-radius: 999px; padding: 7px 10px; color: #4b5565; background: var(--card); font: inherit; font-size: 11px; cursor: pointer; }
+.exam-year-chip span { margin-left: 3px; color: var(--text-2); font-size: 10px; }
+.exam-bottom-link { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 14px 16px; padding: 13px 15px; border-radius: 13px; color: var(--text-2); background: #f0f2f7; font-size: 12px; }
+.exam-bottom-link button { border: 0; color: #a33141; background: transparent; font: inherit; font-weight: 700; cursor: pointer; }
+
+.prep-primary:focus-visible, .exam-hub-cta:focus-visible, .prep-action-card:focus-visible,
+.prep-text-link:focus-visible, .prep-utility-links button:focus-visible, .exam-category-card:focus-visible,
+.exam-past-card button:focus-visible, .exam-year-chip:focus-visible, .exam-bottom-link button:focus-visible {
+  outline: 3px solid rgba(178, 58, 75, .35);
+  outline-offset: 2px;
+}
+
+@media (max-width: 360px) {
+  .prep-home-actions { grid-template-columns: 1fr; }
+  .exam-category-grid { grid-template-columns: 1fr; }
+  .exam-past-card { align-items: flex-start; }
+}
+
 /* ---------- 底部导航 ---------- */
 .tabbar {
   position: fixed;

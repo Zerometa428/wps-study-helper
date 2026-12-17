@@ -13,7 +13,7 @@
   const LS_WRONG = 'wps_learn_wrong_v1';
 
   /* ---------- 版本与在线更新 ---------- */
-  const APP_VERSION = '1.11.0';                 // 发版时同步修改 android/app/build.gradle 的 versionName
+  const APP_VERSION = '1.12.0';                 // 发版时同步修改 android/app/android/app/build.gradle 的 versionName
   const UPDATE_REPO = 'Zerometa428/wps-study-helper';
   const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -511,72 +511,58 @@
    * 页面:首页
    * ============================================================ */
   function pageHome() {
-    const done = doneLessons();
-    const total = totalLessons();
-    const pct = fmtPct(done, total);
-    const scores = store.getQuizScores();
-    const quizDone = Object.keys(scores).length;
     const practice = store.getPractice();
     const tip = DAILY_TIPS[new Date().getDate() % DAILY_TIPS.length];
     const hour = new Date().getHours();
     const greet = hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好';
-
-    const mods = MODULES.map(m => {
-      const dc = moduleDoneCount(m.id);
-      const mp = fmtPct(dc, m.lessons.length);
-      return `
-        <div class="module-card" data-nav="#/module/${m.id}">
-          <div class="icon" style="background:${m.color}">${m.icon}</div>
-          <div class="name">${esc(m.name)}</div>
-          <div class="desc">${esc(m.desc)}</div>
-          <div class="prog"><i style="width:${mp}%;background:${m.color}"></i></div>
-        </div>`;
-    }).join('');
-
-    const circumference = 2 * Math.PI * 33;
-    const offset = circumference * (1 - pct / 100);
-    const bankCount = Object.keys(QUESTION_BANK).reduce((n, k) => n + QUESTION_BANK[k].length, 0);
+    const examModule = MODULES.find(m => m.id === 'exam');
+    const examDone = moduleDoneCount('exam');
+    const examTotal = examModule ? examModule.lessons.length : 0;
+    const examPct = fmtPct(examDone, examTotal);
+    const pointCount = EXAM_POINTS.reduce((n, c) => n + c.points.length, 0);
 
     render(`
-      <div class="home-hero">
-        <div class="greet">${greet},欢迎回来 👋</div>
-        <div class="big">一起学会 WPS Office</div>
-        <div class="stats-row">
-          <span>✅ 已完成 ${done}/${total} 课</span>
-          <span>🎯 已练 ${practice.total} 题 · ${fmtPct(practice.correct, practice.total)}%</span>
-        </div>
-        <div class="hero-cta" data-nav="#/learn">继续学习 →</div>
+      <div class="prep-home-head">
+        <div class="greet">${greet} 👋</div>
+        <div class="prep-eyebrow">NCRE · WPS Office 高级应用与设计</div>
       </div>
 
-      <div class="daily-tip"><span class="tip-icon">💡</span><span>今日技巧:${esc(tip)}</span></div>
-
-      <div class="ring-wrap">
-        <div class="ring">
-          <svg width="72" height="72" viewBox="0 0 72 72">
-            <circle cx="36" cy="36" r="33" fill="none" stroke="#eef1f7" stroke-width="8"/>
-            <circle cx="36" cy="36" r="33" fill="none" stroke="#4A7CF7" stroke-width="8"
-              stroke-linecap="round" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"/>
-          </svg>
-          <div class="ring-num">${pct}%<small>学习进度</small></div>
+      <section class="prep-home-hero">
+        <div class="prep-hero-copy">
+          <span class="prep-label">二级 WPS 备考</span>
+          <h1>今天练一点，<br>离熟练更近一步。</h1>
+          <p>考点精讲 · 操作练习 · 错题回顾</p>
+          <button class="prep-primary" type="button" data-nav="#/exam">进入备考 <span aria-hidden="true">→</span></button>
         </div>
-        <div class="ring-info">
-          <div class="t1">坚持就是胜利!</div>
-          <div class="t2">题库共 ${bankCount} 题,完成全部 ${total} 节课程解锁「学富五车」</div>
+        <div class="prep-home-metrics" aria-label="备考内容统计">
+          <div><strong>${pointCount}</strong><span>个考点</span></div>
+          <div><strong>${EXAM_PAST_QUESTIONS.length}</strong><span>道考向练习</span></div>
+          <div><strong>${examPct}%</strong><span>课程完成</span></div>
         </div>
-      </div>
+      </section>
 
-      <div class="section-title">📚 学习模块</div>
-      <div class="module-scroll">${mods}</div>
+      <section class="prep-home-actions" aria-label="备考快捷入口">
+        <button class="prep-action-card" type="button" data-nav="#/practice/exam">
+          <span class="prep-action-icon">✎</span><span><strong>开始练题</strong><small>章节题库 · 10 题一组</small></span><b aria-hidden="true">›</b>
+        </button>
+        <button class="prep-action-card" type="button" data-nav="#/exam/past/all">
+          <span class="prep-action-icon warm">↗</span><span><strong>历年考向</strong><small>按年份练习改编题</small></span><b aria-hidden="true">›</b>
+        </button>
+      </section>
 
-      <div class="section-title">⚡ 快捷入口</div>
-      <div class="quick-grid">
-        <div class="quick-item" data-nav="#/learn"><div class="qi">📖</div><div class="qt">全部课程</div></div>
-        <div class="quick-item" data-nav="#/kb"><div class="qi">🔍</div><div class="qt">知识库</div></div>
-        <div class="quick-item" data-nav="#/exam"><div class="qi">🎓</div><div class="qt">二级WPS</div></div>
-        <div class="quick-item" data-nav="#/funcs"><div class="qi">🧮</div><div class="qt">函数库</div></div>
-        <div class="quick-item" data-nav="#/quiz/random"><div class="qi">🎲</div><div class="qt">随机10题</div></div>
-        <div class="quick-item" data-nav="#/mine"><div class="qi">🏆</div><div class="qt">我的成就</div></div>
+      <section class="prep-home-progress">
+        <div class="prep-progress-top"><div><span class="prep-section-kicker">备考课程</span><h2>${examDone ? '按进度接着学' : '从考点基础开始'}</h2></div><span class="prep-progress-count">${examDone}/${examTotal} 节</span></div>
+        <div class="prep-progress-track"><i style="width:${examPct}%"></i></div>
+        <button class="prep-text-link" type="button" data-nav="#/module/exam">${examDone ? '继续课程' : '查看学习路线'} <span aria-hidden="true">→</span></button>
+      </section>
+
+      <div class="section-title prep-more-title">随手查</div>
+      <div class="prep-utility-links">
+        <button type="button" data-nav="#/kb"><span>🔎</span>知识速查</button>
+        <button type="button" data-nav="#/funcs"><span>ƒx</span>函数公式</button>
+        <button type="button" data-nav="#/wrong"><span>↺</span>错题本</button>
       </div>
+      <div class="daily-tip prep-daily-tip"><span class="tip-icon">💡</span><span>今日技巧：${esc(tip)}<small>累计练习 ${practice.total} 题 · 正确率 ${fmtPct(practice.correct, practice.total)}%</small></span></div>
     `, 'WPS 学习助手', { tab: 'home' });
 
     bindNav();
@@ -1257,71 +1243,39 @@
 
     // 考点分类卡片
     const catCards = EXAM_POINTS.map(c => `
-      <div class="list-item" data-nav="#/exam/point/${c.id}">
-        <div class="li-icon" style="background:${c.color}20">${c.icon}</div>
-        <div class="li-main">
-          <div class="li-title">${esc(c.name)}</div>
-          <div class="li-sub">${c.points.length} 个考点 · ${esc(c.desc)}</div>
-        </div>
-        <div class="li-arrow">›</div>
-      </div>`).join('');
+      <button class="exam-category-card" type="button" data-nav="#/exam/point/${c.id}">
+        <span class="exam-category-icon" style="background:${c.color}18;color:${c.color}">${c.icon}</span>
+        <strong>${esc(c.name)}</strong>
+        <small>${c.points.length} 个考点</small>
+        <span class="exam-category-arrow" aria-hidden="true">→</span>
+      </button>`).join('');
 
     // 真题年份入口
     const yearItems = yearKeys.map(y => `
-      <div class="list-item" data-nav="#/exam/past/${y}">
-        <div class="li-icon" style="background:#fff3e0">📄</div>
-        <div class="li-main">
-          <div class="li-title">${y} 年真题改编</div>
-          <div class="li-sub">${pastStats.years[y]} 道题 · 选择题 + 大题改编</div>
-        </div>
-        <div class="li-arrow">›</div>
-      </div>`).join('');
+      <button class="exam-year-chip" type="button" data-nav="#/exam/past/${y}">${y} <span>${pastStats.years[y]} 题</span></button>`).join('');
 
     render(`
-      <div class="home-hero" style="background:linear-gradient(135deg,#E04444 0%,#f56a5a 100%)">
-        <div class="greet">NCRE 二级 · WPS Office 高级应用与设计</div>
-        <div class="big">计算机二级 WPS 备考</div>
-        <div class="stats-row">
-          <span>📋 考点 ${totalPoints} 个</span>
-          <span>📄 真题改编 ${pastStats.total} 道</span>
-          <span>⏱ 120 分钟 · 60 分及格</span>
-        </div>
+      <section class="exam-hub-hero">
+        <span class="prep-label">NCRE · 二级</span>
+        <h2>WPS Office<br>高级应用与设计</h2>
+        <p>按考点学习，做题后回顾薄弱项。</p>
+        <button class="exam-hub-cta" type="button" data-nav="#/practice/exam">开始 10 题练习 <span aria-hidden="true">→</span></button>
+        <div class="exam-hub-stats"><span><strong>${totalPoints}</strong> 个考点</span><span><strong>${pastStats.total}</strong> 道考向练习</span></div>
       </div>
 
-      <div class="section-title">📚 考点精讲(知识点讲解)</div>
-      <div class="list">${catCards}</div>
+      <div class="section-title exam-section-title">考点分类 <span class="exam-section-note">文字 · 表格 · 演示</span></div>
+      <div class="exam-category-grid">${catCards}</div>
 
-      <div class="section-title">📄 历年真题改编(2023-2026 考向)</div>
-      <div class="list" style="margin-bottom:12px">
-        <div class="list-item" data-nav="#/exam/past/all">
-          <div class="li-icon" style="background:#ffe8e8">🎲</div>
-          <div class="li-main">
-            <div class="li-title">全部真题改编随机练习</div>
-            <div class="li-sub">${pastStats.choice} 道选择题 + ${pastStats.adapted} 道大题改编题</div>
-          </div>
-          <div class="li-arrow">›</div>
-        </div>
+      <div class="section-title exam-section-title">历年考向 <span class="exam-section-note">题目为考向改编练习</span></div>
+      <div class="exam-past-card">
+        <div><strong>混合练习</strong><small>${pastStats.choice} 道选择题 · ${pastStats.adapted} 道操作题改编</small></div>
+        <button type="button" data-nav="#/exam/past/all">随机 10 题 <span aria-hidden="true">→</span></button>
       </div>
-      <div class="list">${yearItems}</div>
+      <div class="exam-year-row">${yearItems}</div>
 
-      <div class="section-title">🧭 其他入口</div>
-      <div class="list" style="margin-bottom:16px">
-        <div class="list-item" data-nav="#/module/exam">
-          <div class="li-icon" style="background:#eaf0ff">📖</div>
-          <div class="li-main">
-            <div class="li-title">考试课程(章节讲解)</div>
-            <div class="li-sub">7 节课:考试介绍、大纲解读、备考攻略</div>
-          </div>
-          <div class="li-arrow">›</div>
-        </div>
-        <div class="list-item" data-nav="#/practice/exam">
-          <div class="li-icon" style="background:#eef9f2">🎯</div>
-          <div class="li-main">
-            <div class="li-title">考试题库练习(129 题)</div>
-            <div class="li-sub">随机抽 10 题巩固</div>
-          </div>
-          <div class="li-arrow">›</div>
-        </div>
+      <div class="exam-bottom-link">
+        <span>想系统复习？</span>
+        <button type="button" data-nav="#/module/exam">打开二级备考课程 <span aria-hidden="true">→</span></button>
       </div>
     `, '计算机二级 WPS', { tab: 'exam' });
     bindNav();

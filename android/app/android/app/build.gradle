@@ -7,8 +7,8 @@ android {
         applicationId "com.wps.learnassistant"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "1.11.0"
+        versionCode 5
+        versionName "1.12.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -19,9 +19,9 @@ android {
     signingConfigs {
         release {
             storeFile file('../../wps-release.jks')
-            storePassword 'wpsHelper2026'
+            storePassword System.getenv("WPS_RELEASE_STORE_PASSWORD")
             keyAlias 'wps'
-            keyPassword 'wpsHelper2026'
+            keyPassword System.getenv("WPS_RELEASE_KEY_PASSWORD")
         }
     }
     buildTypes {
